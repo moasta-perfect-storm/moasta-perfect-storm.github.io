@@ -380,10 +380,10 @@ function recapSvg(r) {
       <text x="${x + 42}" y="1034" font-size="26" font-weight="700" fill="#fff" fill-opacity=".8" text-anchor="middle">${xml(dayLabel(d.day), 5)}</text>
       <text x="${x + 42}" y="${990 - h}" font-size="26" font-weight="800" fill="#D7FF3A" text-anchor="middle">${fmt(d.streams)}</text>`;
   }).join("");
-  const tops = r.top_songs.map((s, i) => `<text x="110" y="${1130 + i * 52}" font-size="34" font-weight="700" fill="#fff">${i + 1}. ${xml(s.title, 26)}</text>
-      <text x="970" y="${1130 + i * 52}" font-size="34" font-weight="800" fill="#D7FF3A" text-anchor="end">${fmt(s.plays)}×</text>`).join("");
-  const stat = (x, n, label) => `<text x="${x}" y="560" font-size="76" font-weight="900" fill="#fff" text-anchor="middle">${fmt(n)}</text>
-      <text x="${x}" y="602" font-size="26" font-weight="700" fill="#fff" fill-opacity=".7" text-anchor="middle">${label}</text>`;
+  const tops = r.top_songs.map((s, i) => `<text x="110" y="${1148 + i * 52}" font-size="34" font-weight="700" fill="#fff">${i + 1}. ${xml(s.title, 26)}</text>
+      <text x="970" y="${1148 + i * 52}" font-size="34" font-weight="800" fill="#D7FF3A" text-anchor="end">${fmt(s.plays)}×</text>`).join("");
+  const stat = (x, n, label) => `<text x="${x}" y="620" font-size="76" font-weight="900" fill="#fff" text-anchor="middle">${fmt(n)}</text>
+      <text x="${x}" y="662" font-size="26" font-weight="700" fill="#fff" fill-opacity=".7" text-anchor="middle">${label}</text>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350" font-family="Nunito, Arial, Helvetica, sans-serif">
     <defs>
       <linearGradient id="bgc" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#17152F"/><stop offset=".55" stop-color="#2B2360"/><stop offset="1" stop-color="#14224A"/></linearGradient>
@@ -395,10 +395,10 @@ function recapSvg(r) {
     <image href="${avatar}" x="390" y="180" width="300" height="300"/>
     <text x="540" y="512" font-size="40" font-weight="900" fill="#fff" text-anchor="middle">${xml(p.name, 22)}</text>
     ${stat(190, r.streams, "TXT streams")}${stat(540, r.songs, "different songs")}${stat(890, r.tasks_done, "tasks done")}
-    <rect x="80" y="660" width="920" height="2" fill="#fff" fill-opacity=".15"/>
-    <text x="110" y="740" font-size="30" font-weight="800" fill="#D7FF3A" letter-spacing="4">STREAMS PER DAY</text>
+    <rect x="80" y="706" width="920" height="2" fill="#fff" fill-opacity=".15"/>
+    <text x="110" y="766" font-size="30" font-weight="800" fill="#D7FF3A" letter-spacing="4">STREAMS PER DAY</text>
     ${bars}
-    <text x="110" y="1090" font-size="30" font-weight="800" fill="#D7FF3A" letter-spacing="4">TOP SONGS</text>
+    <text x="110" y="1100" font-size="30" font-weight="800" fill="#D7FF3A" letter-spacing="4">TOP SONGS</text>
     ${tops}
     <text x="540" y="1310" font-size="24" font-weight="700" fill="#fff" fill-opacity=".5" text-anchor="middle">Beat The Angel Bite - by Moastation · fan-made</text>
   </svg>`;
