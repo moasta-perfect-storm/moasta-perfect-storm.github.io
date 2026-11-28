@@ -787,7 +787,12 @@ function myStreamsSummary() {
   const topTitle = top ? (ALBUM_TRACKS.find(t => songKey(t) === top.key) || top.title) : "";
   const named = songs.map(x => ({ ...x, title: ALBUM_TRACKS.find(t => songKey(t) === x.key) || x.title }));
 
-  return { total, songs: named, days, streak, album, albumPlayed, top: top && { title: topTitle, plays: top.plays },
+  // version-wise list (used by the stats card only): "Ice Cream" and "Ice Cream - Mango Chilli Ver." stay separate.
+  // Falls back to the merged songs until supabase-update-v39 has been run.
+  const versions = (myStreams?.versions?.length ? myStreams.versions : named)
+    .map(x => ({ title: x.title, plays: Number(x.plays) }));
+
+  return { total, songs: named, versions, days, streak, album, albumPlayed, top: top && { title: topTitle, plays: top.plays },
            activeDays: byDay.size, best: Math.max(0, ...days.map(d => d.n)) };
 }
 
@@ -887,20 +892,31 @@ function xmlText(value, max = 30) {
   const text = String(value ?? "");
   return escapeHtml(text.length > max ? text.slice(0, max - 1) + "…" : text);
 }
+// "Angel Bite - SOOBIN Ver." / "Ice Cream (Mango Chilli Ver.)" -> { base: "Angel Bite", tag: "SOOBIN Ver." }
+function splitVersion(title) {
+  const t = String(title ?? "").trim();
+  let m = t.match(/^(.*?)\s+-\s+(.+)$/);
+  if (!m) m = t.match(/^(.*?)\s*[(\[]([^()\[\]]+)[)\]]\s*$/);
+  return m && m[1].trim() ? { base: m[1].trim(), tag: m[2].trim() } : { base: t, tag: "" };
+}
 function streamsCardSvg() {
   const m = myStreamsSummary();
   const fmt = n => Number(n || 0).toLocaleString();
   const avatar = svgToDataUri(avatarSvgText(player.avatar, player.uid, "transparent"));
-  const topSongs = m.songs.slice(0, 3);
+  // top 6, version-wise, in two columns (1-3 left, 4-6 right)
+  const topSongs = (m.versions || m.songs).slice(0, 6);
   const maxTop = Math.max(1, ...topSongs.map(x => x.plays));
   const albumDots = m.album.map((x, i) =>
     `<circle cx="${540 - (m.album.length - 1) * 34 + i * 68}" cy="1160" r="18" fill="${x.plays ? "#D7FF3A" : "none"}" stroke="#D7FF3A" stroke-opacity="${x.plays ? 1 : .45}" stroke-width="4"/>`).join("");
+  const colX = [80, 570], colW = 430;
   const rows = topSongs.map((x, i) => {
-    const y = 790 + i * 92;
-    return `<text x="110" y="${y}" font-size="38" font-weight="700" fill="#fff">${i + 1}. ${xmlText(x.title, 24)}</text>
-      <text x="970" y="${y}" font-size="38" font-weight="800" fill="#D7FF3A" text-anchor="end">${fmt(x.plays)}×</text>
-      <rect x="110" y="${y + 16}" width="860" height="12" rx="6" fill="#ffffff" fill-opacity=".14"/>
-      <rect x="110" y="${y + 16}" width="${Math.max(14, Math.round(860 * x.plays / maxTop))}" height="12" rx="6" fill="url(#bar)"/>`;
+    const cx = colX[i < 3 ? 0 : 1], y = 790 + (i % 3) * 92;
+    const { base, tag } = splitVersion(x.title);
+    return `<text x="${cx}" y="${y}" font-size="28" font-weight="700" fill="#fff">${i + 1}. ${xmlText(base, 17)}</text>
+      <text x="${cx + colW}" y="${y}" font-size="28" font-weight="800" fill="#D7FF3A" text-anchor="end">${fmt(x.plays)}×</text>
+      ${tag ? `<text x="${cx + 34}" y="${y + 26}" font-size="21" font-weight="600" fill="#fff" fill-opacity=".62">${xmlText(tag, 30)}</text>` : ""}
+      <rect x="${cx}" y="${y + 38}" width="${colW}" height="10" rx="5" fill="#ffffff" fill-opacity=".14"/>
+      <rect x="${cx}" y="${y + 38}" width="${Math.max(12, Math.round(colW * x.plays / maxTop))}" height="10" rx="5" fill="url(#bar)"/>`;
   }).join("");
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1080" height="1350" viewBox="0 0 1080 1350" font-family="Nunito, Arial, Helvetica, sans-serif">
     <defs>
