@@ -1320,3 +1320,12 @@ img,svg{max-width:100%}
 
 .tb-today{display:block;font-size:.78rem;font-weight:700;color:var(--muted)}
 .tb-today.up{color:#86f5b0}
+
+/* ===== v43 Reload missions ===== */
+.mission-reload{display:flex;flex-wrap:wrap;gap:.8rem 1rem;align-items:center;margin:.8rem 0}
+.mission-reload .primary-button{min-height:44px;flex:0 0 auto}
+.mission-reload p{margin:0;flex:1 1 16rem;min-width:0;line-height:1.5}
+.mission-reload [data-tone="good"]{color:#c9ffd9}
+.mission-reload [data-tone="bad"]{color:#ffd0d0}
+.reload-list{margin:.3rem 0;padding-left:1.2rem}
+.mission-reload :focus-visible{outline:3px solid #D7FF3A;outline-offset:2px}

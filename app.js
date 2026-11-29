@@ -1238,9 +1238,10 @@ const LISTENING_MESSAGES = {
   error: "Something went wrong while checking. Try again in a minute."
 };
 
-// Automatic checks run at most every 7 minutes; after pressing the button a player must wait 5 minutes.
-const AUTO_CHECK_MS = 7 * 60 * 1000;
-const MANUAL_COOLDOWN_MS = 5 * 60 * 1000;
+// Automatic checks run at most every 2 minutes (on any page, while the tab is open); after pressing a
+// reload button a player waits 1 minute. (The server also syncs everyone in the background, see v43.)
+const AUTO_CHECK_MS = 2 * 60 * 1000;
+const MANUAL_COOLDOWN_MS = 60 * 1000;
 const COOLDOWN_KEY = "txtListeningManualAt";
 
 function manualCooldownLeft() {
@@ -1253,18 +1254,25 @@ function cooldownLabel() {
   return `Check again in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
 }
 function refreshCheckButton() {
-  const btn = $("checkListeningButton");
-  if (!btn) return;
   const left = manualCooldownLeft();
-  btn.disabled = listeningChecking || left > 0;
-  btn.textContent = listeningChecking ? "Checking…" : left > 0 ? cooldownLabel() : "Check my listening";
+  const btn = $("checkListeningButton");
+  if (btn) {
+    btn.disabled = listeningChecking || left > 0;
+    btn.textContent = listeningChecking ? "Checking…" : left > 0 ? cooldownLabel() : "Check my listening";
+  }
+  const reload = $("reloadMissions");
+  if (reload) {
+    reload.disabled = listeningChecking || left > 0;
+    reload.textContent = listeningChecking ? "🔄 Reloading…" : left > 0 ? `🔄 ${cooldownLabel().replace("Check again", "Reload again")}` : "🔄 Reload missions";
+  }
 }
 setInterval(refreshCheckButton, 1000);
 
+// Returns { status, data } when a check actually ran, or null when it was skipped (too soon, busy, not linked).
 async function checkListening({ manual = false, force = false } = {}) {
-  if (!player?.listeningName || listeningChecking) return;
-  if (manual && !force && manualCooldownLeft() > 0) { refreshCheckButton(); return; }
-  if (!manual && Date.now() - lastListeningCheck < AUTO_CHECK_MS) return;
+  if (!player?.listeningName || listeningChecking) return null;
+  if (manual && !force && manualCooldownLeft() > 0) { refreshCheckButton(); return null; }
+  if (!manual && Date.now() - lastListeningCheck < AUTO_CHECK_MS) return null;
   if (manual && !force) {
     try { localStorage.setItem(COOLDOWN_KEY, String(Date.now())); } catch (_) {}
   }
@@ -1272,14 +1280,22 @@ async function checkListening({ manual = false, force = false } = {}) {
   listeningChecking = true;
   lastListeningCheck = Date.now();
   renderListeningPanel();
+  refreshCheckButton();
+  let result = null;
 
   try {
-    const { data, error } = await supabase.functions.invoke("check-listening", { body: {} });
+    let { data, error } = await supabase.functions.invoke("check-listening", { body: {} });
+    if (error) {                                    // one quiet retry: mobile networks drop requests now and then
+      await new Promise(r => setTimeout(r, 1500));
+      ({ data, error } = await supabase.functions.invoke("check-listening", { body: {} }));
+    }
     if (error) throw error;
+    result = { status: data?.status, data };
 
     if (data?.status === "ok") {
       listeningCounted = { plays: data.plays, distinct: data.distinct, counted: data.counted || [] };
-      listeningNote = `Checked at ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`;
+      listeningNote = `Checked at ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`
+        + (data.truncated ? " You have a LOT of plays, so the oldest ones may be skipped." : "");
       const fresh = await loadMyProfile();
       if (fresh) player = fresh;
       await loadSongHistory();
@@ -1290,19 +1306,83 @@ async function checkListening({ manual = false, force = false } = {}) {
   } catch (error) {
     console.error("Listening check:", error);
     listeningNote = "Could not reach the listening checker. Is the check-listening function deployed?";
+    result = { status: "network", data: null };
   } finally {
     listeningChecking = false;
     updatePlayerUI();
+    refreshCheckButton();
+  }
+  return result;
+}
+
+// ---- Reload missions: check for new streams and say what changed (e.g. 0/3 -> 1/3) --------------
+function missionSnapshot() {
+  const day = (player?.taskHistory || []).find(d => d.date === kstDateKey());
+  if (!day) return [];
+  return day.tasks.map((text, i) => {
+    const target = (day.targets || [])[i] || 1;
+    const done = (day.completed || []).includes(i);
+    return {
+      text, target, auto: (day.auto || [])[i] === true,
+      progress: done ? target : Math.min(target, (day.progress || [])[i] || 0),
+    };
+  });
+}
+
+function setReloadNote(html, tone = "") {
+  const el = $("reloadNote");
+  if (!el) return;
+  el.innerHTML = html;
+  el.dataset.tone = tone;
+}
+
+let reloadingMissions = false;
+async function reloadMissions() {
+  if (reloadingMissions) return;
+  if (!player?.listeningName) { setReloadNote("Connect Last.fm or stats.fm above first, then reload."); return; }
+  if (manualCooldownLeft() > 0) { refreshCheckButton(); return; }
+  reloadingMissions = true;
+  setReloadNote("Checking for new streams…");
+  const before = missionSnapshot();
+  const playsBefore = listeningCounted?.plays ?? null;
+  const result = await checkListening({ manual: true });
+  reloadingMissions = false;
+  if (!result) return;
+  const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+  if (result.status !== "ok") {
+    setReloadNote(escapeHtml(LISTENING_MESSAGES[result.status] || "Could not check right now. Try again in a minute."), "bad");
+    return;
+  }
+  const after = missionSnapshot();
+  const changes = after
+    .map((m, i) => ({ m, was: before[i]?.progress ?? 0 }))
+    .filter(x => x.m.auto && x.m.progress > x.was)
+    .map(x => `<li><b>${escapeHtml(x.m.text)}</b>: ${x.was}/${x.m.target} → <b>${x.m.progress}/${x.m.target}</b>${x.m.progress >= x.m.target ? " ✅" : ""}</li>`);
+  const newPlays = playsBefore === null ? null : Math.max(0, (result.data.plays ?? 0) - playsBefore);
+  const n = result.data.newest;
+  const latest = n ? `Latest song seen: <b>${escapeHtml(n.title)}</b> (${new Date(n.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}).` : "";
+  const warn = result.data.truncated ? " You have a lot of plays, so the oldest ones may be skipped." : "";
+
+  if (changes.length) {
+    setReloadNote(`Updated at ${time}${newPlays ? ` · +${newPlays} new TXT stream${newPlays === 1 ? "" : "s"}` : ""}<ul class="reload-list">${changes.join("")}</ul>${warn}`, "good");
+  } else if (newPlays) {
+    setReloadNote(`Found ${newPlays} new TXT stream${newPlays === 1 ? "" : "s"} at ${time}, but none of your missions moved. (Song missions need that exact song.) ${latest}${warn}`, "good");
+  } else {
+    setReloadNote(`Checked at ${time}: no new streams yet. Scrobbles can take a few minutes to reach Last.fm / stats.fm, so try again in a minute. ${latest}${warn}`);
   }
 }
 
-// re-check when the player comes back to the tab, and every 7 minutes while Tasklists is open
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && !$("tasksView")?.classList.contains("hidden")) checkListening();
-});
-setInterval(() => {
-  if (document.visibilityState === "visible" && !$("tasksView")?.classList.contains("hidden")) checkListening();
-}, AUTO_CHECK_MS);
+// Automatic checks (checkListening itself keeps them at least AUTO_CHECK_MS apart):
+//   * when the player comes back to the tab, or the phone gets its connection back
+//   * every minute while the tab is open, on ANY page (not only Tasklists)
+// Browsers pause timers in background tabs, so the server also syncs everyone on a schedule (v43).
+const autoCheck = () => { if (document.visibilityState === "visible") checkListening(); };
+document.addEventListener("visibilitychange", autoCheck);
+window.addEventListener("focus", autoCheck);
+window.addEventListener("online", autoCheck);
+setInterval(autoCheck, 60 * 1000);
+$("reloadMissions")?.addEventListener("click", reloadMissions);
 // New KST day: clear yesterday's list from the page without a reload.
 setInterval(() => {
   if (renderedTaskDay && renderedTaskDay !== kstDateKey()) renderTaskHistory();

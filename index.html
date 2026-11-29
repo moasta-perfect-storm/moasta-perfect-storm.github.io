@@ -179,6 +179,10 @@
       <section id="tasksView" class="app-view hidden">
         <div class="section-heading"><p class="eyebrow">YOUR DAILY QUESTS</p><h1>Tasklists <span class="sparkle">✦</span></h1><p class="muted">Song tasks can tick themselves from Last.fm or stats.fm, and you tick the To do ones yourself. Every finished task earns <b>50 Moasta Points</b>. Your list resets every day at midnight KST.</p></div>
         <section id="listeningPanel" class="panel listening-panel"></section>
+        <div class="panel mission-reload">
+          <button id="reloadMissions" class="primary-button" type="button">🔄 Reload missions</button>
+          <p id="reloadNote" class="muted" role="status" aria-live="polite">Songs you play are picked up automatically every few minutes. Press Reload to check right now.</p>
+        </div>
         <div id="taskHistory" class="task-history"></div>
         <section id="songHistory" class="panel song-history"></section>
       </section>
