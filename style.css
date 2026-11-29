@@ -1173,21 +1173,44 @@ img,svg{max-width:100%}
 .token-name .team-name-badge{width:14px;height:14px;vertical-align:-2px;margin:0 2px}
 #teamView .team-name-badge{flex:0 0 auto}
 
-/* Team Battle: goal ladders (next goal + cumulative bar, finished goals ticked) */
-.team-ladder{padding:12px 14px;margin:10px 0;border-radius:14px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14)}
-.team-ladder.angel{border-color:rgba(243,169,204,.55)}
-.team-ladder.storm{border-color:rgba(108,124,255,.6)}
-.team-ladder.boss{border-color:rgba(215,255,58,.5)}
-.team-lhead{display:flex;justify-content:space-between;gap:8px;font-size:14px}
-.team-lhead span{opacity:.75;font-size:13px}
-.team-lnext{margin:8px 0 10px;font-size:15px}
-.team-gbar.tall{position:relative;height:16px}
-.team-gbar.tall i{position:absolute;top:0;bottom:0;display:block;height:auto}
-.team-gbar.tall i.d{left:0;background:#7A6BFF}
-.team-gbar.tall i.p{background:#D7FF3A;border-radius:0 99px 99px 0}
-.team-lnums{display:flex;justify-content:space-between;gap:8px;margin-top:6px;font-size:13px}
-.team-gchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;align-items:center}
-.team-gdone{padding:2px 10px;border-radius:99px;background:rgba(215,255,58,.14);font-size:12px}
-.team-gdone small{opacity:.7}
-.team-gnext{padding:2px 10px;border-radius:99px;border:1px dashed rgba(255,255,255,.35);font-size:12px;opacity:.8}
-.team-glegend{margin:0 0 6px;font-size:12px}.team-glegend .lg-d{color:#9d92ff}.team-glegend .lg-p{color:#D7FF3A}
+/* Team Battle: goal cards (3 blocks, one goal per card, Previous / Next) */
+.team-glegend{margin:0 0 12px;font-size:13px;line-height:1.5}
+.team-glegend .lg-d{color:#a79cff}.team-glegend .lg-p{color:#D7FF3A}
+.gc-grid{display:grid;gap:14px}
+@media (min-width:900px){.gc-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.gc-card{display:flex;flex-direction:column;gap:12px;padding:18px;border-radius:18px;background:rgba(10,12,40,.45);border:2px solid rgba(255,255,255,.2)}
+.gc-card.angel{border-color:rgba(243,169,204,.7)}
+.gc-card.storm{border-color:rgba(120,136,255,.8)}
+.gc-card.boss{border-color:rgba(215,255,58,.65)}
+.gc-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.gc-title{font-weight:800;font-size:18px}
+.gc-title small{font-weight:600;font-size:13px;opacity:.8}
+.gc-chip{padding:4px 12px;border-radius:99px;font-size:13px;font-weight:800;white-space:nowrap}
+.gc-chip.done{background:rgba(66,214,120,.22);color:#86f5b0}
+.gc-chip.now{background:rgba(215,255,58,.2);color:#D7FF3A}
+.gc-chip.next{background:rgba(255,255,255,.14);color:#fff}
+.gc-target{font-size:34px;font-weight:800;line-height:1.1}
+.gc-target small{font-size:16px;font-weight:700;opacity:.85}
+.gc-reward{font-size:15px;font-weight:600}
+.gc-bar{position:relative;height:24px;border-radius:99px;background:rgba(255,255,255,.16);overflow:hidden}
+.gc-bar i{position:absolute;top:0;bottom:0;display:block}
+.gc-bar .d{background:#7A6BFF}
+.gc-bar .p{background:#D7FF3A;border-radius:0 99px 99px 0}
+.gc-bar .f{background:#42D678}
+.gc-bar.next .p{opacity:.55}
+.gc-nums{display:flex;justify-content:space-between;gap:8px;font-size:16px;font-weight:800}
+.gc-all{margin:0;font-weight:800}
+.gc-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px}
+.gc-pos{font-size:14px;font-weight:700;opacity:.9;text-align:center}
+.gc-btn{min-height:44px;padding:8px 14px;border-radius:12px;border:2px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;font:inherit;font-size:15px;font-weight:800;cursor:pointer}
+.gc-btn:hover:not(:disabled){background:rgba(255,255,255,.22)}
+.gc-btn:disabled{opacity:.3;cursor:default}
+.gc-btn:focus-visible,.gc-dot:focus-visible,.gc-back:focus-visible{outline:3px solid #D7FF3A;outline-offset:2px}
+.gc-dots{display:flex;flex-wrap:wrap;justify-content:center}
+.gc-dot{width:28px;height:28px;padding:0;border:0;background:transparent;cursor:pointer;display:grid;place-items:center}
+.gc-dot::before{content:"";width:11px;height:11px;border-radius:50%;background:rgba(255,255,255,.35)}
+.gc-dot.done::before{background:#42D678}
+.gc-dot.now::before{background:#D7FF3A}
+.gc-dot.sel::before{width:15px;height:15px;box-shadow:0 0 0 3px rgba(255,255,255,.7)}
+.gc-back{align-self:center;min-height:40px;padding:6px 12px;border:0;background:transparent;color:#D7FF3A;font:inherit;font-size:14px;font-weight:800;text-decoration:underline;cursor:pointer}
+.gc-sub{margin-top:-6px;font-size:13px;opacity:.8}

@@ -15,11 +15,13 @@ const teamBadge = (team) => team === "angel" || team === "storm"
   : "";
 let ctx = {};
 let teamPages = { angel: 0, storm: 0 };
+let goalSel = { angel: null, storm: null, boss: null };   // goal card shown per block (null = follow the current goal)
 const TEAM_PAGE_SIZE = 10;
 
 export async function showTeam({ avatarUri, uid }) {
   ctx = { avatarUri, uid };
   teamPages = { angel: 0, storm: 0 };
+  goalSel = { angel: null, storm: null, boss: null };
   const host = $("teamBody");
   if (!host) return;
   host.innerHTML = `<p class="muted">Loading the battle…</p>`;
@@ -30,6 +32,7 @@ export async function showTeam({ avatarUri, uid }) {
     if (!d?.season) { host.innerHTML = `<p class="muted">No season yet. Check back soon!</p>`; return; }
     host.innerHTML = render(d);
     renderTeamLists(host, d);
+    renderGoalCards(host, d);
     wire(host, d);
     supabase.rpc("get_team_cards").then(({ data }) => data && cards(host, data));
     supabase.rpc("get_team_hof").then(({ data }) => data?.length && hof(host, data));
@@ -56,38 +59,6 @@ function render(d) {
 
   const power = d.power ? `<div class="panel team-power">⚡ POWER HOUR! Streams count double until ${new Date(d.power.ends_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</div>` : "";
 
-  // Goal ladders: one per team (its own streams) + one shared boss ladder.
-  // Only the NEXT goal gets a big bar, and the bar is cumulative: with 1,500 done and the next goal at 2,000
-  // the bar is 75% full (violet = goals already finished, lime = progress toward this goal). Finished goals are ticked.
-  const ladder = (title, cls, list, have, key, who) => {
-    if (!list.length) return "";
-    const isDone = (g) => (g.hit || []).includes(key) || have >= g.target;
-    const done = list.filter(isDone), todo = list.filter((g) => !isDone(g));
-    const cur = todo[0], nxt = todo[1];
-    const chips = done.map((g) => `<span class="team-gdone">✅ ${fmt(g.target)} <small>+${g.mp} MP</small></span>`).join("");
-    if (!cur) {
-      return `<div class="team-ladder ${cls}"><div class="team-lhead"><b>${esc(title)}</b><span>🏆 ${list.length > 1 ? `All ${list.length} goals` : "Goal"} reached!</span></div>
-        <div class="team-gchips">${chips}</div></div>`;
-    }
-    const prev = done.length ? done[done.length - 1].target : 0;
-    const pct = Math.min(100, (100 * have) / cur.target);
-    const prevPct = Math.min(pct, (100 * prev) / cur.target);
-    const left = Math.max(0, cur.target - have);
-    return `<div class="team-ladder ${cls}">
-      <div class="team-lhead"><b>${esc(title)}</b><span>Goal ${done.length + 1} of ${list.length}</span></div>
-      <div class="team-lnext">🎯 Next goal: <b>${fmt(cur.target)}</b> streams · +${cur.mp} MP ${who}</div>
-      <div class="team-gbar tall"><i class="d" style="width:${prevPct}%"></i><i class="p" style="left:${prevPct}%;width:${pct - prevPct}%"></i></div>
-      <div class="team-lnums"><span>${fmt(have)} / ${fmt(cur.target)}</span><span>${fmt(left)} to go</span></div>
-      ${chips || nxt ? `<div class="team-gchips">${chips}${nxt ? `<span class="team-gnext">Then ${fmt(nxt.target)} (+${nxt.mp} MP)</span>` : ""}</div>` : ""}
-    </div>`;
-  };
-  const gl = [...(d.goals || [])].sort((a, b) => a.target - b.target);
-  const mil = gl.filter((g) => g.kind !== "boss"), boss = gl.filter((g) => g.kind === "boss");
-  const legend = `<p class="muted team-glegend">Bars fill up as you go: <b class="lg-d">finished goals</b> + <b class="lg-p">progress to the next goal</b>. MP goes to every member who streamed at least once.</p>`;
-  const goals = legend + ladder(NAME.angel, "angel", mil, A.streams || 0, "angel", "each")
-    + ladder(NAME.storm, "storm", mil, S.streams || 0, "storm", "each")
-    + ladder("👹 Boss goal · both teams together", "boss", boss, (A.streams || 0) + (S.streams || 0), "both", "for all who streamed");
-
   const mvp = (d.mvp || []).map(m => `<span class="team-pill ${m.team}">⭐ ${esc(m.name)} (${NAME[m.team]})</span>`).join(" ");
   const R = d.roles || {};
   const roles = [["🏃 Marathoner", R.marathoner], ["🧭 Explorer", R.explorer], ["🌅 Early Bird", R.early], ["🌙 Night Owl", R.night]]
@@ -111,7 +82,9 @@ function render(d) {
     <div class="team-bar"><div class="team-fill-angel" style="width:${pa}%"></div><div class="team-fill-storm" style="width:${100 - pa}%"></div></div>
     <div class="team-heads">${head("angel", A)}${head("storm", S)}</div>${mine}
     ${feed ? `<div class="panel"><h3>Live feed</h3><ul class="team-list">${feed}</ul></div>` : ""}
-    <div class="panel"><h3>Goals</h3>${goals}</div>
+    <div class="panel"><h3>Goals</h3>
+      <p class="muted team-glegend">Every block shows one goal at a time and moves on by itself when the goal is reached. Use <b>Previous</b> / <b>Next</b> to look at finished or coming goals. Bars fill up as you go: <b class="lg-d">violet</b> = earlier goals already done, <b class="lg-p">lime</b> = progress toward this goal.</p>
+      <div id="teamGoalCards" class="gc-grid" aria-live="polite"></div></div>
     <div class="team-cols">${col("angel")}${col("storm")}</div>
     ${mvp ? `<div class="panel"><h3>MVP of yesterday</h3>${mvp}</div>` : ""}
     ${roles ? `<div class="panel"><h3>Roles</h3>${roles}</div>` : ""}
@@ -152,6 +125,83 @@ function renderTeamLists(host, d) {
           <button type="button" class="team-page-btn" data-team-page="${team}" data-page="${page + 1}" ${page >= pages - 1 ? "disabled" : ""}>Next →</button>
         </div>
       </div>`;
+  }
+}
+
+// ---- Goal cards ------------------------------------------------------------------------------------------
+// Three blocks: Team Angel, Team Storm and the Boss goal. Each block shows ONE goal at a time as a card with a big bar.
+// It opens on the current goal and moves to the next one by itself when the goal is reached.
+// Previous / Next (or the dots) browse the finished and the coming goals.
+// Bars are cumulative: with 1,500 done and the next goal at 2,000 the bar is 75% full
+// (violet = earlier goals already finished, lime = progress toward this goal).
+function goalBlocks(d) {
+  const A = d.teams?.angel?.streams || 0, S = d.teams?.storm?.streams || 0;
+  const gl = [...(d.goals || [])].sort((a, b) => a.target - b.target);
+  const mil = gl.filter((g) => g.kind !== "boss"), boss = gl.filter((g) => g.kind === "boss");
+  return [
+    { key: "angel", title: `😇 ${NAME.angel}`, sub: "counts Team Angel's own streams", list: mil, have: A, hit: "angel", who: "each member who streamed" },
+    { key: "storm", title: `⚡ ${NAME.storm}`, sub: "counts Team Storm's own streams", list: mil, have: S, hit: "storm", who: "each member who streamed" },
+    { key: "boss", title: "👹 Boss goal", sub: "both teams' streams added together", list: boss, have: A + S, hit: "both", who: "everyone who streamed" },
+  ].filter((b) => b.list.length);
+}
+const goalDone = (b, g) => (g.hit || []).includes(b.hit) || b.have >= g.target;
+function goalNow(b) {                       // index of the first goal that is not finished yet (last goal if all are done)
+  const i = b.list.findIndex((g) => !goalDone(b, g));
+  return i < 0 ? b.list.length - 1 : i;
+}
+
+function goalCard(b) {
+  const L = b.list, n = L.length, now = goalNow(b), all = L.every((g) => goalDone(b, g));
+  const i = goalSel[b.key] == null ? now : Math.max(0, Math.min(n - 1, goalSel[b.key]));
+  const g = L[i];
+  const st = goalDone(b, g) ? "done" : i === now ? "now" : "next";
+  const have = Math.min(b.have, g.target), left = Math.max(0, g.target - b.have);
+  const pct = (100 * have) / g.target;
+  const prevDone = i === 0 || goalDone(b, L[i - 1]);
+  const prevPct = prevDone && i > 0 ? Math.min(pct, (100 * L[i - 1].target) / g.target) : 0;
+  const chip = st === "done" ? "✅ Completed" : st === "now" ? "🎯 In progress" : "🔒 Coming up";
+  const bar = st === "done"
+    ? `<i class="f" style="left:0;width:100%"></i>`
+    : `<i class="d" style="left:0;width:${prevPct}%"></i><i class="p" style="left:${prevPct}%;width:${pct - prevPct}%"></i>`;
+  const state = (x, k) => goalDone(b, x) ? "completed" : k === now ? "in progress" : "coming up";
+  const dots = L.map((x, k) => `<button type="button" class="gc-dot ${goalDone(b, x) ? "done" : k === now ? "now" : ""} ${k === i ? "sel" : ""}" data-gc="go" data-key="${b.key}" data-i="${k}" aria-label="Goal ${k + 1} of ${n}: ${fmt(x.target)} streams, ${state(x, k)}"${k === i ? ' aria-current="true"' : ""}></button>`).join("");
+  return `<section class="gc-card ${b.key} ${st}" aria-label="${esc(b.title)} goals">
+    <div class="gc-head"><span class="gc-title">${esc(b.title)}</span><span class="gc-chip ${st}">${chip}</span></div>
+    <div class="gc-sub">${esc(b.sub)}</div>
+    <div class="gc-target">${fmt(g.target)} <small>streams</small></div>
+    <div class="gc-reward">🎁 +${g.mp} MP for ${b.who}</div>
+    <div class="gc-bar ${st}" role="progressbar" aria-valuemin="0" aria-valuemax="${g.target}" aria-valuenow="${have}" aria-label="${esc(b.title)}: ${fmt(have)} of ${fmt(g.target)} streams">${bar}</div>
+    <div class="gc-nums"><span>${fmt(have)} / ${fmt(g.target)}</span><span>${st === "done" ? "Goal reached 🎉" : `${fmt(left)} to go`}</span></div>
+    ${all ? `<p class="gc-all">🏆 All ${n} goals reached!</p>` : ""}
+    <div class="gc-nav">
+      <button type="button" class="gc-btn" data-gc="prev" data-key="${b.key}"${i === 0 ? " disabled" : ""}>‹ Previous</button>
+      <span class="gc-pos">Goal ${i + 1} of ${n}</span>
+      <button type="button" class="gc-btn" data-gc="next" data-key="${b.key}"${i === n - 1 ? " disabled" : ""}>Next ›</button>
+    </div>
+    <div class="gc-dots">${dots}</div>
+    ${i !== now ? `<button type="button" class="gc-back" data-gc="now" data-key="${b.key}">↩ Back to the current goal</button>` : ""}
+  </section>`;
+}
+
+function renderGoalCards(host, d, focus) {
+  const el = host.querySelector("#teamGoalCards");
+  if (!el) return;
+  const blocks = goalBlocks(d);
+  el.innerHTML = blocks.map(goalCard).join("") || `<p class="muted">No goals yet.</p>`;
+  el.onclick = (e) => {
+    const btn = e.target.closest("[data-gc]");
+    if (!btn || btn.disabled) return;
+    const key = btn.dataset.key, b = blocks.find((x) => x.key === key);
+    if (!b) return;
+    const now = goalNow(b), at = goalSel[key] == null ? now : goalSel[key], act = btn.dataset.gc;
+    const to = act === "prev" ? at - 1 : act === "next" ? at + 1 : act === "go" ? Number(btn.dataset.i) : now;
+    const clamped = Math.max(0, Math.min(b.list.length - 1, to));
+    goalSel[key] = clamped === now ? null : clamped;
+    renderGoalCards(host, d, { key, act, i: btn.dataset.i });
+  };
+  if (focus) {                               // keep keyboard / screen-reader focus on the same control
+    const sel = `[data-key="${focus.key}"][data-gc="${focus.act}"]${focus.act === "go" ? `[data-i="${focus.i}"]` : ""}:not([disabled])`;
+    (el.querySelector(sel) || el.querySelector(`[data-key="${focus.key}"].gc-btn:not([disabled])`))?.focus();
   }
 }
 
