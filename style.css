@@ -1172,3 +1172,22 @@ img,svg{max-width:100%}
 .team-name-badge.storm{filter:drop-shadow(0 0 3px rgba(100,170,255,.5))}
 .token-name .team-name-badge{width:14px;height:14px;vertical-align:-2px;margin:0 2px}
 #teamView .team-name-badge{flex:0 0 auto}
+
+/* Team Battle: goal ladders (next goal + cumulative bar, finished goals ticked) */
+.team-ladder{padding:12px 14px;margin:10px 0;border-radius:14px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14)}
+.team-ladder.angel{border-color:rgba(243,169,204,.55)}
+.team-ladder.storm{border-color:rgba(108,124,255,.6)}
+.team-ladder.boss{border-color:rgba(215,255,58,.5)}
+.team-lhead{display:flex;justify-content:space-between;gap:8px;font-size:14px}
+.team-lhead span{opacity:.75;font-size:13px}
+.team-lnext{margin:8px 0 10px;font-size:15px}
+.team-gbar.tall{position:relative;height:16px}
+.team-gbar.tall i{position:absolute;top:0;bottom:0;display:block;height:auto}
+.team-gbar.tall i.d{left:0;background:#7A6BFF}
+.team-gbar.tall i.p{background:#D7FF3A;border-radius:0 99px 99px 0}
+.team-lnums{display:flex;justify-content:space-between;gap:8px;margin-top:6px;font-size:13px}
+.team-gchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;align-items:center}
+.team-gdone{padding:2px 10px;border-radius:99px;background:rgba(215,255,58,.14);font-size:12px}
+.team-gdone small{opacity:.7}
+.team-gnext{padding:2px 10px;border-radius:99px;border:1px dashed rgba(255,255,255,.35);font-size:12px;opacity:.8}
+.team-glegend{margin:0 0 6px;font-size:12px}.team-glegend .lg-d{color:#9d92ff}.team-glegend .lg-p{color:#D7FF3A}

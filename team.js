@@ -56,12 +56,37 @@ function render(d) {
 
   const power = d.power ? `<div class="panel team-power">⚡ POWER HOUR! Streams count double until ${new Date(d.power.ends_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</div>` : "";
 
-  const goals = (d.goals || []).map(g => {
-    const have = g.kind === "boss" ? (A.streams || 0) + (S.streams || 0) : Math.max(A.streams || 0, S.streams || 0);
-    const pct = Math.min(100, Math.round(100 * have / g.target));
-    return `<div class="team-goal"><span>${g.hit.length ? "✅" : "🎯"} ${esc(g.label)} (+${g.mp} MP)</span>
-      <div class="team-gbar"><i style="width:${pct}%"></i></div><span class="muted">${fmt(Math.min(have, g.target))}/${fmt(g.target)}</span></div>`;
-  }).join("");
+  // Goal ladders: one per team (its own streams) + one shared boss ladder.
+  // Only the NEXT goal gets a big bar, and the bar is cumulative: with 1,500 done and the next goal at 2,000
+  // the bar is 75% full (violet = goals already finished, lime = progress toward this goal). Finished goals are ticked.
+  const ladder = (title, cls, list, have, key, who) => {
+    if (!list.length) return "";
+    const isDone = (g) => (g.hit || []).includes(key) || have >= g.target;
+    const done = list.filter(isDone), todo = list.filter((g) => !isDone(g));
+    const cur = todo[0], nxt = todo[1];
+    const chips = done.map((g) => `<span class="team-gdone">✅ ${fmt(g.target)} <small>+${g.mp} MP</small></span>`).join("");
+    if (!cur) {
+      return `<div class="team-ladder ${cls}"><div class="team-lhead"><b>${esc(title)}</b><span>🏆 ${list.length > 1 ? `All ${list.length} goals` : "Goal"} reached!</span></div>
+        <div class="team-gchips">${chips}</div></div>`;
+    }
+    const prev = done.length ? done[done.length - 1].target : 0;
+    const pct = Math.min(100, (100 * have) / cur.target);
+    const prevPct = Math.min(pct, (100 * prev) / cur.target);
+    const left = Math.max(0, cur.target - have);
+    return `<div class="team-ladder ${cls}">
+      <div class="team-lhead"><b>${esc(title)}</b><span>Goal ${done.length + 1} of ${list.length}</span></div>
+      <div class="team-lnext">🎯 Next goal: <b>${fmt(cur.target)}</b> streams · +${cur.mp} MP ${who}</div>
+      <div class="team-gbar tall"><i class="d" style="width:${prevPct}%"></i><i class="p" style="left:${prevPct}%;width:${pct - prevPct}%"></i></div>
+      <div class="team-lnums"><span>${fmt(have)} / ${fmt(cur.target)}</span><span>${fmt(left)} to go</span></div>
+      ${chips || nxt ? `<div class="team-gchips">${chips}${nxt ? `<span class="team-gnext">Then ${fmt(nxt.target)} (+${nxt.mp} MP)</span>` : ""}</div>` : ""}
+    </div>`;
+  };
+  const gl = [...(d.goals || [])].sort((a, b) => a.target - b.target);
+  const mil = gl.filter((g) => g.kind !== "boss"), boss = gl.filter((g) => g.kind === "boss");
+  const legend = `<p class="muted team-glegend">Bars fill up as you go: <b class="lg-d">finished goals</b> + <b class="lg-p">progress to the next goal</b>. MP goes to every member who streamed at least once.</p>`;
+  const goals = legend + ladder(NAME.angel, "angel", mil, A.streams || 0, "angel", "each")
+    + ladder(NAME.storm, "storm", mil, S.streams || 0, "storm", "each")
+    + ladder("👹 Boss goal · both teams together", "boss", boss, (A.streams || 0) + (S.streams || 0), "both", "for all who streamed");
 
   const mvp = (d.mvp || []).map(m => `<span class="team-pill ${m.team}">⭐ ${esc(m.name)} (${NAME[m.team]})</span>`).join(" ");
   const R = d.roles || {};
