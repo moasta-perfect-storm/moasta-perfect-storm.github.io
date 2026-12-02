@@ -64,7 +64,10 @@ export async function showTeam({ avatarUri, uid }) {
     const { data: d, error } = await supabase.rpc("get_team_battle");
     if (error) throw error;
     if (!d?.season) { host.innerHTML = `<p class="muted">No season yet. Check back soon!</p>`; return; }
-    const phase = phaseOf(d.season);
+    // v46: is the event paused? (the banner is shown; a paused season never shows "counting")
+    let pause = null;
+    try { const { data: pz } = await supabase.rpc("team_pause_status"); if (pz?.paused) pause = pz; } catch { /* v46 not installed yet */ }
+    const phase = pause ? "live" : phaseOf(d.season);
     let R = null;
     if (phase === "final") {                       // season finished: get the saved results (or rebuild the basics)
       try {
@@ -78,7 +81,7 @@ export async function showTeam({ avatarUri, uid }) {
     curTabs = phase === "final" ? [["results", "Results", "👑"], ...TABS] : TABS;
     if (phase === "final" && !tabChosen) tab = "results";
     if (phase !== "final" && tab === "results") tab = "overview";
-    host.innerHTML = render(d, R, phase);
+    host.innerHTML = pauseBanner(pause, d.season) + render(d, R, phase);
     renderMembers(host, d);
     renderGoalCards(host, d);
     wire(host, d, R);
@@ -95,6 +98,15 @@ export async function showTeam({ avatarUri, uid }) {
       <button type="button" class="tb-btn" id="tbRetry">Try again</button></div>`;
     $("tbRetry")?.addEventListener("click", () => showTeam(ctx));
   }
+}
+
+// ---- Pause banner (supabase-update-v46) -----------------------------------------------------------------------
+function pauseBanner(pause, s) {
+  if (!pause) return "";
+  return `<section class="tb-pause" role="status" aria-live="polite">
+    <p><b>${ico("⏸️")} The Team Battle is paused.</b></p>
+    <p>Streaming sync is being fixed. Nothing is lost: points, goals and rounds are saved exactly as they are, streams during the pause don't count for either team, and the season is extended so everyone gets the same number of days. The new end date will show here when we're back.</p>
+    <p class="muted tb-small">Current end: ${esc(s.ends_on)} (KST), will move later.</p></section>`;
 }
 
 // ---- Page layout --------------------------------------------------------------------------------------------

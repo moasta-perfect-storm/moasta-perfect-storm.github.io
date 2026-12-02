@@ -1431,3 +1431,7 @@ img,svg{max-width:100%}
   .rs-crown,.rs-winname{animation:none}
   .rs-s1,.rs-s2,.rs-s3,.rs-rest{transition:none}
 }
+
+/* v46: paused banner on the Team page */
+.tb-pause{margin:0 0 1rem;padding:.8rem 1rem;border-radius:1rem;background:rgba(255,200,87,.14);border:1px solid rgba(255,200,87,.55);line-height:1.5}
+.tb-pause p{margin:.25rem 0}
