@@ -89,6 +89,13 @@ export async function showTeam({ avatarUri, uid }) {
     supabase.rpc("get_team_cards").then(({ data }) => data && cards(host, data));
     supabase.rpc("get_team_hof").then(({ data }) => data?.length && hof(host, data));
     if (phase === "counting") phaseTimer = setInterval(() => watchForResults(host, d), 60000);   // results appear by themselves
+    if (pause) phaseTimer = setInterval(async () => {                                       // banner disappears by itself on resume
+      if (!host.isConnected) { clearInterval(phaseTimer); return; }
+      try {
+        const { data: pz } = await supabase.rpc("team_pause_status");
+        if (!pz?.paused) { clearInterval(phaseTimer); showTeam(ctx); }                      // reload: no banner, new end date
+      } catch { /* try again next time */ }
+    }, 30000);
   } catch (e) {
     console.error("Team Battle:", e);
     const missing = e?.code === "PGRST202" || e?.code === "42883" || /could not find the function/i.test(e?.message || "");
@@ -106,6 +113,7 @@ function pauseBanner(pause, s) {
   return `<section class="tb-pause" role="status" aria-live="polite">
     <p><b>${ico("⏸️")} The Team Battle is paused.</b></p>
     <p>Streaming sync is being fixed. Nothing is lost: points, goals and rounds are saved exactly as they are, streams during the pause don't count for either team, and the season is extended so everyone gets the same number of days. The new end date will show here when we're back.</p>
+    ${pause.resume_at ? `<p><b>Planned restart:</b> ${esc(new Date(pause.resume_at).toLocaleString([], { dateStyle: "full", timeStyle: "short" }))} <span class="muted">(your local time)</span></p>` : ""}
     <p class="muted tb-small">Current end: ${esc(s.ends_on)} (KST), will move later.</p></section>`;
 }
 
