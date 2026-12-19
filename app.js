@@ -152,7 +152,7 @@ function showView(viewId) {
   extras.onViewShown(viewId);
   window.scrollTo({ top: 0 });
 
-  // Opening the Tasklists page checks Last.fm for new TXT plays.
+  // Opening the Tasklists page checks stats.fm for new TXT plays.
   if (viewId === "leaderboardView") loadStreamStats();
   if (viewId === "wardrobeView") renderWardrobe();
   if (viewId === "shopView") renderShop();
@@ -815,7 +815,7 @@ function renderMyStreams() {
         <h3>No counted streams yet</h3>
         <p class="muted">${player?.listeningName
           ? "Play a TXT song, then open Tasklists and press “Check my listening”. Plays that count show up here."
-          : "Connect Last.fm or stats.fm on the Tasklists page. Plays that count for your tasks show up here."}</p>
+          : "Connect stats.fm on the Tasklists page. Plays that count for your tasks show up here."}</p>
       </section>`;
     return;
   }
@@ -1110,50 +1110,36 @@ function showReward({ board = null, ids = [], who, bonusMp = 0 }) {
   });
 }
 
-// ---- Last.fm listening check ------------------------------------------------
+// ---- stats.fm listening check ------------------------------------------------
 let listeningNote = "";          // status line shown in the listening panel
 let listeningCounted = null;     // { plays, distinct, counted[] } from the last check
 let listeningChecking = false;
 let lastListeningCheck = 0;
 let changingListening = false;
-let listeningFormSource = null;
 
 function renderListeningPanel() {
   const host = $("listeningPanel");
   if (!host) return;
 
   if (!player?.listeningName || changingListening) {
-    const src = listeningFormSource || player?.listeningSource || "lastfm";
-    const isStats = src === "statsfm";
     host.innerHTML = `
       <p class="eyebrow">LISTENING TASKS</p>
-      <h3>Connect where you listen</h3>
-      <div class="source-switch" role="tablist">
-        <button type="button" class="source-btn ${isStats ? "" : "active"}" data-source="lastfm">Last.fm</button>
-        <button type="button" class="source-btn ${isStats ? "active" : ""}" data-source="statsfm">stats.fm</button>
-      </div>
-      <form id="lastfmForm" class="lastfm-form">
-        <input id="lastfmInput" maxlength="30" required value="${escapeHtml(player?.listeningSource === src ? player.listeningName || "" : "")}" placeholder="${isStats ? "Your stats.fm Custom URL" : "Your Last.fm username"}" autocomplete="off">
+      <h3>Connect stats.fm</h3>
+      <form id="statsfmForm" class="lastfm-form">
+        <input id="statsfmInput" maxlength="60" required value="${escapeHtml(player?.listeningName || "")}" placeholder="Your stats.fm Custom URL" autocomplete="off">
         <button class="primary-button" type="submit">Connect <span>→</span></button>
       </form>
-      <p class="fine-print">${isStats
-        ? "Use your stats.fm Custom URL: the part after stats.fm/ (in stats.fm → Profile → Edit, the “Custom url” box). Do NOT use your Display Name. You can paste your whole stats.fm link too. In stats.fm → Settings → Privacy, your profile and recent streams must be public."
-        : "You need a free Last.fm account with your streaming app connected (Last.fm → Settings → Applications). Under Settings → Privacy, \"Hide recent listening information\" must be off."}</p>
-      <p class="fine-print">Pick whichever you already use. Both work the same, and splitting players between them keeps the load low.</p>
-      <p id="lastfmMessage" class="form-message" role="status"></p>
+      <p class="fine-print">Use your stats.fm Custom URL: the part after stats.fm/ (in stats.fm → Profile → Edit, the “Custom url” box). Do NOT use your Display Name. You can paste your whole stats.fm link too. In stats.fm → Settings → Privacy, your profile and recent streams must be public.</p>
+      <p id="statsfmMessage" class="form-message" role="status"></p>
       ${player?.listeningName ? `<div class="source-actions"><button id="cancelChange" class="nav-link" type="button">Cancel</button><button id="disconnectListening" class="nav-link" type="button">Disconnect</button></div>` : ""}
     `;
-    host.querySelectorAll(".source-btn").forEach(btn => btn.addEventListener("click", () => {
-      listeningFormSource = btn.dataset.source;
-      renderListeningPanel();
-    }));
-    $("lastfmForm").addEventListener("submit", async event => {
+    $("statsfmForm").addEventListener("submit", async event => {
       event.preventDefault();
-      await saveListeningAccount(src, $("lastfmInput").value);
+      await saveListeningAccount($("statsfmInput").value);
     });
     $("cancelChange")?.addEventListener("click", () => { changingListening = false; renderListeningPanel(); });
     $("disconnectListening")?.addEventListener("click", async () => {
-      if (confirm("Disconnect your listening account?")) await saveListeningAccount(src, "");
+      if (confirm("Disconnect your stats.fm account?")) await saveListeningAccount("");
     });
     return;
   }
@@ -1163,12 +1149,12 @@ function renderListeningPanel() {
     <div class="listening-row">
       <div>
         <p class="eyebrow">LISTENING TASKS</p>
-        <h3>${player.listeningSource === "statsfm" ? "stats.fm" : "Last.fm"}: <b>${escapeHtml(player.listeningName)}</b><span class="mp-chip" title="Moasta points">${player.mp || 0} moasta points</span></h3>
+        <h3>stats.fm: <b>${escapeHtml(player.listeningName)}</b><span class="mp-chip" title="Moasta points">${player.mp || 0} moasta points</span></h3>
         <p class="muted" id="listeningNote">${escapeHtml(listeningNote || "Every TXT song you play is counted automatically, all day.")}</p>
       </div>
       <div class="listening-actions">
         <button id="checkListeningButton" class="secondary-button" type="button">Check my listening</button>
-        <button id="changeLastfmButton" class="nav-link" type="button">Change</button>
+        <button id="changeListeningButton" class="nav-link" type="button">Change</button>
       </div>
     </div>
     ${counted ? `
@@ -1177,9 +1163,8 @@ function renderListeningPanel() {
   `;
   refreshCheckButton();
   $("checkListeningButton").addEventListener("click", () => checkListening({ manual: true }));
-  $("changeLastfmButton").addEventListener("click", () => {
+  $("changeListeningButton").addEventListener("click", () => {
     changingListening = true;
-    listeningFormSource = null;
     renderListeningPanel();
   });
 }
@@ -1196,7 +1181,7 @@ function cleanStatsfmName(raw) {
 let lastVerifiedStatsfm = null;
 async function verifyStatsfmName(raw) {
   const name = cleanStatsfmName(raw);
-  const msg = $("lastfmMessage");
+  const msg = $("statsfmMessage");
   if (msg) msg.textContent = "Checking stats.fm…";
   const { data, error } = await supabase.functions.invoke("check-listening", { body: { verifyStatsfm: name } });
   if (error) throw new Error("Could not reach the listening checker. Try again in a minute.");
@@ -1205,36 +1190,32 @@ async function verifyStatsfmName(raw) {
   return data.statsfm?.username || name;
 }
 
-async function saveListeningAccount(source, username) {
+async function saveListeningAccount(username) {
   try {
     lastVerifiedStatsfm = null;
-    if (source === "statsfm" && String(username || "").trim()) username = await verifyStatsfmName(username);
-    const { data, error } = await supabase.rpc(source === "statsfm" ? "save_statsfm" : "save_lastfm", { p_username: username });
+    if (String(username || "").trim()) username = await verifyStatsfmName(username);
+    const { data, error } = await supabase.rpc("save_statsfm", { p_username: username });
     if (error) throw error;
     player = convertPlayer(data.player);
     listeningCounted = null;
     listeningNote = lastVerifiedStatsfm?.displayName ? `Connected to ${lastVerifiedStatsfm.displayName} on stats.fm.` : "";
     changingListening = false;
-    listeningFormSource = null;
     updatePlayerUI();
     if (player.listeningName) checkListening({ manual: true, force: true });
   } catch (error) {
-    const msg = $("lastfmMessage");
+    const msg = $("statsfmMessage");
     if (msg) msg.textContent = error.message || "Could not save your username.";
     else notify(error.message || "Could not save your username.");
   }
 }
 
 const LISTENING_MESSAGES = {
-  not_connected: "Connect your Last.fm account to start counting.",
+  not_connected: "Connect your stats.fm account to start counting.",
   no_roll: "Roll the dice to start your tasklist.",
-  lastfm_private: "Last.fm says your recent listening is hidden. Turn off “Hide recent listening information” in Last.fm → Settings → Privacy.",
-  lastfm_user_not_found: "Last.fm could not find that username. Check the spelling with “Change”.",
   statsfm_private: "stats.fm says your profile or recent streams are private. Make them public in stats.fm → Settings → Privacy.",
   statsfm_user_not_found: "stats.fm could not find that account. Use your Custom URL (the part after stats.fm/), not your Display Name.",
   statsfm_unavailable: "stats.fm is not answering right now. Try again in a minute.",
-  lastfm_unavailable: "Last.fm is not answering right now. Try again in a minute.",
-  server_not_configured: "The listening checker is not set up yet (missing Last.fm key).",
+  server_not_configured: "The listening checker is not set up yet .",
   error: "Something went wrong while checking. Try again in a minute."
 };
 
@@ -1339,7 +1320,7 @@ function setReloadNote(html, tone = "") {
 let reloadingMissions = false;
 async function reloadMissions() {
   if (reloadingMissions) return;
-  if (!player?.listeningName) { setReloadNote("Connect Last.fm or stats.fm above first, then reload."); return; }
+  if (!player?.listeningName) { setReloadNote("Connect stats.fm above first, then reload."); return; }
   if (manualCooldownLeft() > 0) { refreshCheckButton(); return; }
   reloadingMissions = true;
   setReloadNote("Checking for new streams…");
@@ -1369,7 +1350,7 @@ async function reloadMissions() {
   } else if (newPlays) {
     setReloadNote(`Found ${newPlays} new TXT stream${newPlays === 1 ? "" : "s"} at ${time}, but none of your missions moved. (Song missions need that exact song.) ${latest}${warn}`, "good");
   } else {
-    setReloadNote(`Checked at ${time}: no new streams yet. Scrobbles can take a few minutes to reach Last.fm / stats.fm, so try again in a minute. ${latest}${warn}`);
+    setReloadNote(`Checked at ${time}: no new streams yet. Streams can take a few minutes to reach stats.fm, so try again in a minute. ${latest}${warn}`);
   }
 }
 
@@ -1626,7 +1607,7 @@ function renderSongHistory() {
           <span class="song-time">${escapeHtml(formatPlayedAt(song.played_at))}</span>
         </li>`).join("")}</ol>`
     : `<p class="muted">${!player?.listeningName
-        ? "Connect Last.fm or stats.fm to see the songs you have played here."
+        ? "Connect stats.fm to see the songs you have played here."
         : songHistoryLoaded
           ? "No TXT songs yet. Play a TXT song, then press “Check my listening”."
           : "Loading…"}</p>`;
@@ -1697,10 +1678,8 @@ function convertPlayer(data) {
     lastRoll: data.last_roll ?? null,
     taskHistory: data.task_history || [],
     isAdmin: data.is_admin === true,
-    lastfmUsername: data.lastfm_username ?? null,
     statsfmUsername: data.statsfm_username ?? null,
-    listeningSource: data.listening_source ?? null,
-    listeningName: (data.listening_source === "statsfm" ? data.statsfm_username : data.lastfm_username) ?? null,
+    listeningName: data.statsfm_username ?? null,
     mp: data.mp ?? 0,
     mpSpent: data.mp_spent ?? 0,
     unlocks: data.unlocks || [],
